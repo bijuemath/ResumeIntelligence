@@ -4,11 +4,21 @@ from services.agent_controller import run_resume_pipeline
 st.set_page_config(layout="wide")
 st.header("🤖 Auto Screening Decision (LangGraph Powered)")
 
-resume_text = st.text_area(
-    "📄 Candidate Resume",
-    height=300,
-    placeholder="Paste resume text here..."
-)
+col1, col2 = st.columns(2)
+
+with col1:
+    resume_text = st.text_area(
+        "📄 Candidate Resume",
+        height=300,
+        placeholder="Paste resume text here..."
+    )
+
+with col2:
+    jd_text = st.text_area(
+        "📋 Job Description",
+        height=300,
+        placeholder="Paste job description here..."
+    )
 
 threshold = st.slider(
     "✅ Selection Threshold",
@@ -18,13 +28,14 @@ threshold = st.slider(
 )
 
 if st.button("⚡ Run Auto Screening"):
-    if not resume_text.strip():
-        st.warning("Please paste resume text")
+    if not resume_text.strip() or not jd_text.strip():
+        st.warning("Please provide both resume and job description")
     else:
         with st.spinner("Executing agent workflow..."):
             output = run_resume_pipeline(
                 task="screen",
-                resumes=[resume_text]
+                resumes=[resume_text],
+                query=jd_text
             )
 
         decision = output["decision"]

@@ -1,8 +1,15 @@
 streamlit
 langgraph
 pypdf
-docx
 lancedb
 python-docx
 python-dotenv
-langchain_openai
+langchain-openai
+langchain-core
+google-generativeai
+pyarrow
+selenium
+webdriver-manager
+fastapi
+uvicorn
+python-multipart

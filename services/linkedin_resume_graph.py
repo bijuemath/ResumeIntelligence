@@ -19,21 +19,29 @@ llm = ChatOpenAI(
     base_url="https://openrouter.ai/api/v1"
 )
 
-def linkedin_fetch_agent(state: LinkedInResumeState):
-    # MOCKED profile content (capstone safe)
-    mock_profile = """
-Name: Rahul Sharma
-Headline: Senior AI Engineer
-Experience:
-- AI Engineer at ABC Corp (2021–Present)
-- Data Scientist at XYZ Ltd (2019–2021)
-Skills:
-Python, LangChain, AWS, Docker, Machine Learning
-Education:
-B.Tech in Computer Science
-"""
-    return {"raw_profile": mock_profile}
+from services.linkedin_scraper import scrape_linkedin_profile
 
+def linkedin_fetch_agent(state: LinkedInResumeState):
+    url = state["linkedin_url"]
+    print(f"--- Fetching LinkedIn Profile: {url} ---")
+    try:
+        profile_text = scrape_linkedin_profile(url)
+        return {"raw_profile": profile_text}
+    except Exception as e:
+        print(f"Error scraping LinkedIn: {e}")
+        return {"raw_profile": f"Error: {str(e)}"}
+
+
+def clean_json_output(content: str) -> str:
+    """Removes markdown code blocks (```json ... ```) from the string."""
+    content = content.strip()
+    if content.startswith("```"):
+        # Remove first line (```json or ```)
+        content = content.split("\n", 1)[1]
+        # Remove last line (```)
+        if content.endswith("```"):
+            content = content.rsplit("\n", 1)[0]
+    return content.strip()
 
 def profile_parser_agent(state: LinkedInResumeState):
     prompt = PromptTemplate(
@@ -59,7 +67,20 @@ Return ONLY valid JSON:
         prompt.format(profile=state["raw_profile"])
     )
 
-    return {"parsed_profile": json.loads(response.content)}
+    try:
+        clean_content = clean_json_output(response.content)
+        parsed_data = json.loads(clean_content)
+        return {"parsed_profile": parsed_data}
+    except Exception as e:
+        print(f"Error parsing profile JSON: {e}")
+        print(f"Raw content: {response.content}")
+        return {"parsed_profile": {
+            "name": "Error Parsing",
+            "headline": "Could not extract data",
+            "experience": [],
+            "skills": [],
+            "education": []
+        }}
 
 def resume_writer_agent(state: LinkedInResumeState):
     profile = state["parsed_profile"]
@@ -69,14 +90,37 @@ def resume_writer_agent(state: LinkedInResumeState):
         template="""
 You are a professional resume writer.
 
-Create a clean, ATS-friendly resume using this data:
+Convert the following parsed LinkedIn profile data into a structured resume format.
 
+Profile Data:
 {profile}
 
-Rules:
-- Professional tone
-- Bullet points
-- One page
+Return ONLY valid JSON with this exact structure:
+{{
+  "contact": {{
+    "name": "",
+    "email": "",
+    "phone": "",
+    "location": ""
+  }},
+  "summary": "Professional summary...",
+  "skills": ["Skill 1", "Skill 2"],
+  "experience": [
+    {{
+      "title": "Job Title",
+      "company": "Company Name",
+      "period": "Start Date - End Date",
+      "bullets": ["Achievement 1", "Achievement 2"]
+    }}
+  ],
+  "education": [
+    {{
+      "degree": "Degree Name",
+      "school": "University Name",
+      "year": "Year"
+    }}
+  ]
+}}
 """
     )
 
@@ -84,7 +128,20 @@ Rules:
         prompt.format(profile=json.dumps(profile, indent=2))
     )
 
-    return {"resume": response.content}
+    try:
+        clean_content = clean_json_output(response.content)
+        resume_json = json.loads(clean_content)
+        return {"resume": resume_json}
+    except Exception as e:
+        print(f"Error parsing resume JSON: {e}")
+        # Fallback to a basic structure if AI fails
+        return {"resume": {
+            "contact": {"name": profile.get("name", "Unknown")},
+            "summary": "Error generating structured resume.",
+            "skills": profile.get("skills", []),
+            "experience": profile.get("experience", []),
+            "education": profile.get("education", [])
+        }}
 
 
 

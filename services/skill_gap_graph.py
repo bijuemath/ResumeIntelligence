@@ -25,6 +25,17 @@ class SkillGapState(TypedDict):
 
     
 
+def clean_json_output(content: str) -> str:
+    """Removes markdown code blocks (```json ... ```) from the string."""
+    content = content.strip()
+    if content.startswith("```"):
+        # Remove first line (```json or ```)
+        content = content.split("\n", 1)[1]
+        # Remove last line (```)
+        if content.endswith("```"):
+            content = content.rsplit("\n", 1)[0]
+    return content.strip()
+
 def resume_skill_agent(state: SkillGapState):
     prompt = PromptTemplate(
         input_variables=["resume"],
@@ -42,7 +53,12 @@ Return ONLY valid JSON:
     )
 
     response = llm.invoke(prompt.format(resume=state["resume_text"]))
-    skills = json.loads(response.content)["skills"]
+    try:
+        clean_content = clean_json_output(response.content)
+        skills = json.loads(clean_content).get("skills", [])
+    except json.JSONDecodeError:
+        print(f"Error parsing resume skills: {response.content}")
+        skills = [] # Fallback to empty list or handle error appropriately
 
     return {"resume_skills": skills}
 
@@ -64,7 +80,12 @@ Return ONLY valid JSON:
     )
 
     response = llm.invoke(prompt.format(jd=state["jd_text"]))
-    skills = json.loads(response.content)["skills"]
+    try:
+        clean_content = clean_json_output(response.content)
+        skills = json.loads(clean_content).get("skills", [])
+    except json.JSONDecodeError:
+        print(f"Error parsing JD skills: {response.content}")
+        skills = []
 
     return {"jd_skills": skills}
 
